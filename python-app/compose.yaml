@@ -17,6 +17,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    profiles: ["litellm"]  # only the optional LiteLLM proxy uses Redis
     command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -27,6 +28,9 @@ services:
   litellm:
     image: ghcr.io/berriai/litellm:main-stable
     restart: unless-stopped
+    # Optional response-caching proxy (a large image). Start it with
+    # `docker compose --profile litellm up` and set OPENAI_BASE_URL=http://litellm:4000/v1.
+    profiles: ["litellm"]
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     volumes:
       - ./litellm_config.yaml:/app/config.yaml:ro
@@ -73,7 +77,7 @@ services:
       ALLOWED_MATTERMOST_USER_IDS: ${ALLOWED_MATTERMOST_USER_IDS:-}
       DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Asia/Muscat}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-http://litellm:4000/v1}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
       OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT-none}
       AGENT_MAX_TOOL_CALLS: ${AGENT_MAX_TOOL_CALLS:-10}
@@ -98,8 +102,6 @@ services:
         max-file: "3"
     depends_on:
       postgres:
-        condition: service_healthy
-      litellm:
         condition: service_healthy
   mattermost-db:
     image: postgres:16-alpine
