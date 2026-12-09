@@ -84,7 +84,7 @@ async def seed_from_settings(settings) -> None:
         return
     from app.db.base import get_session_factory
 
-    for raw_id in sorted(settings.admin_telegram_user_id_set()):
+    for raw_id in sorted(settings.admin_telegram_user_id_set):
         try:
             telegram_user_id = int(raw_id)
         except ValueError:
