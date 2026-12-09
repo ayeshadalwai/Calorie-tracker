@@ -1,5 +1,6 @@
 """A brand-new empty database must reach Alembic head (first local run)."""
 
+import asyncio
 import os
 import subprocess
 import sys
@@ -32,8 +33,10 @@ async def test_empty_database_is_bootstrapped_then_migrates_to_head():
 
         settings = get_settings()
         env = dict(os.environ, DATABASE_URL=settings.database_url.rsplit("/", 1)[0] + "/" + name)
-        result = subprocess.run(
-            [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=APP_DIR, env=env, capture_output=True, text=True
+        result = await asyncio.to_thread(
+            subprocess.run,
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
+            cwd=APP_DIR, env=env, capture_output=True, text=True, check=False,
         )
         assert result.returncode == 0, result.stderr[-2000:]
 
