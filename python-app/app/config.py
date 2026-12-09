@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     # Telegram / core bot
     telegram_bot_token: str = Field(default="", alias="TELEGRAM_BOT_TOKEN")
     telegram_webhook_secret: str = Field(default="", alias="TELEGRAM_WEBHOOK_SECRET")
+    # "polling" needs no public address (laptop, server without a domain); "webhook" needs public HTTPS.
+    telegram_delivery_mode: str = Field(default="polling", alias="TELEGRAM_DELIVERY_MODE")
     allowed_telegram_user_ids: str = Field(default="", alias="ALLOWED_TELEGRAM_USER_IDS")
     admin_telegram_user_ids: str = Field(default="", alias="ADMIN_TELEGRAM_USER_IDS")
     default_timezone: str = Field(default="Asia/Muscat", alias="DEFAULT_TIMEZONE")

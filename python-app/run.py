@@ -28,6 +28,7 @@ from app.messaging.mattermost_websocket_listener import MattermostWebSocketListe
 from app.messaging.telegram_frontend import TelegramFrontend
 from app.scheduling import cleanup_jobs, report_scheduler
 from app.services import saved_foods_seed
+from app.telegram_bot import poller as telegram_poller
 from app.web.health import create_management_app
 
 logging.basicConfig(level=logging.INFO)
@@ -73,6 +74,8 @@ async def main() -> None:
     ]
     if settings.food_journal_scheduling_enabled:
         tasks.append(asyncio.create_task(inbox_worker.run_forever(stop_event, deps), name="inbox-worker"))
+        if settings.telegram_frontend_enabled and settings.telegram_delivery_mode.strip().lower() == "polling":
+            tasks.append(asyncio.create_task(telegram_poller.run_forever(settings, stop_event), name="telegram-poller"))
         tasks.append(asyncio.create_task(outbox_dispatcher.run_forever(registry, stop_event), name="outbox-dispatcher"))
         tasks.append(asyncio.create_task(daily_status_dispatcher.run_forever(registry, stop_event), name="daily-status-dispatcher"))
         tasks.append(asyncio.create_task(pinned_status_dispatcher.run_forever(telegram_frontend, stop_event), name="pinned-status-dispatcher"))
