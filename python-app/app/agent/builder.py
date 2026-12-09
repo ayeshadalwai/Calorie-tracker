@@ -10,7 +10,7 @@ from app.config import Settings
 from app.integrations.browserless import BrowserlessClient
 from app.integrations.openfoodfacts import OpenFoodFactsHttpClient
 from app.integrations.searxng import SearxngClient
-from app.repositories import feedback_repo
+from app.repositories import feedback_repo, food_alias_repo
 from app.scheduling import report_scheduler
 from app.services import daily_status_service
 from app.services.conversation_memory_service import recent as memory_recent
@@ -37,6 +37,7 @@ def build_journal_application_service(settings: Settings, trace: AgentTraceSink 
         refresh_daily_status=daily_status_service.refresh_for_tool_executor,
         send_budget_alert=report_scheduler.maybe_send_budget_alert_for_tool_executor,
     )
-    agent = JournalAgent(model, tools, settings.agent_max_tool_calls, memory_recent=memory_recent, feedback_recent=feedback_repo.recent_for_user, trace=trace,
+    agent = JournalAgent(model, tools, settings.agent_max_tool_calls, memory_recent=memory_recent, feedback_recent=feedback_repo.recent_for_user,
+                         saved_foods=food_alias_repo.list_by_user, trace=trace,
                          qa=PlausibilityJudge(settings) if settings.qa_gate_enabled else None)
     return JournalApplicationService(settings.default_timezone, agent=agent)

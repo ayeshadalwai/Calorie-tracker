@@ -11,3 +11,5 @@ eval-reports/
 media/
 n8n/
 docs/.scratch/
+# Personal food data stays on your computer
+python-app/personal/

@@ -60,6 +60,28 @@ def _user_content(context: AgentContext) -> str:
     return message
 
 
+MAX_SAVED_FOODS_IN_PROMPT = 300
+
+
+def saved_foods_message(saved_foods: list) -> str:
+    """Render the user's saved foods (aliases) so the model can match them by meaning, not only exact name."""
+    lines = []
+    for food in saved_foods[:MAX_SAVED_FOODS_IN_PROMPT]:
+        if food.fixed_calories is not None:
+            value = f"{food.fixed_calories} kcal"
+        elif food.calories_per_100g is not None:
+            value = f"{food.calories_per_100g} kcal per 100 g/ml"
+        else:
+            value = "no calories saved"
+        detail = f" = {food.canonical_name}" if food.canonical_name and food.canonical_name.lower() != food.alias.lower() else ""
+        lines.append(f"- {food.alias}{detail}: {value}")
+    return (
+        "This user's saved foods, with their own calorie values. When the user mentions one of these, even in other words "
+        "(\"my latte\", \"mum's curry\"), use this value as trusted nutrition without searching, scaled to the amount eaten, "
+        "and say it came from their saved foods. Do not show a range for these.\n" + "\n".join(lines)
+    )
+
+
 class OpenAiJournalAgentModel:
     def __init__(self, settings: Settings, http: httpx.AsyncClient | None = None) -> None:
         self._settings = settings
@@ -69,7 +91,7 @@ class OpenAiJournalAgentModel:
 
     async def next(
         self, context: AgentContext, memory: list[ConversationMemory], exchanges: list[AgentExchange], feedback: list | None = None,
-        qa_notes: list[str] | None = None,
+        qa_notes: list[str] | None = None, saved_foods: list | None = None,
     ) -> AgentReply | None:
         if not self._settings.openai_api_key:
             return AgentReply(None, [])
@@ -78,6 +100,8 @@ class OpenAiJournalAgentModel:
         if feedback:
             tips = "\n".join(f"- {f.kind}: {f.message}" for f in feedback[-5:])
             messages.append({"role": "system", "content": f"Recent feedback from this user — learn from it and avoid repeating these mistakes:\n{tips}"})
+        if saved_foods:
+            messages.append({"role": "system", "content": saved_foods_message(saved_foods)})
         if qa_notes:
             notes = "\n\n".join(qa_notes)
             messages.append({"role": "system", "content": f"An independent quality check rejected your draft reply. Fix the problem before replying: re-search or re-estimate, and EDIT or DELETE any entry you logged wrongly. Do not repeat the rejected answer.\n{notes}"})
