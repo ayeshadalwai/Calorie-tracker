@@ -8,7 +8,7 @@ from app.domain.agent_types import AgentContext
 def test_core_prompt_is_small_and_contains_capability_index():
     prompt = instructions()
     # Core prompt should be small (was a 5000+ char monolith)
-    assert len(prompt) < 13500
+    assert len(prompt) < 14500  # raised from 13500 for the cuisine and uncertainty paragraph
     assert "{language}" not in prompt  # unsubstituted placeholder once leaked to the model
     assert "Capability index" in prompt
     assert "load_instructions" in prompt
@@ -23,6 +23,10 @@ def test_core_prompt_is_small_and_contains_capability_index():
     assert "Do not use 1 kcal as a fallback" in prompt
     assert "gin tonic is not water" in prompt
     assert '"do 150 kcal" means EDIT it with calories 150' in prompt
+    assert "Sri Lankan" in prompt and "coconut milk" in prompt
+    assert "plausible range and a confidence" in prompt
+    assert "never a new CREATE" in prompt
+    assert "offer in one short line to remember it" in prompt
 
 def test_load_instructions_tool_is_registered():
     tools = tool_definitions()

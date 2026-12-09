@@ -38,6 +38,7 @@ class JournalAgent:
         max_tool_calls: int,
         memory_recent=None,
         feedback_recent=None,
+        saved_foods=None,
         trace: AgentTraceSink | None = None,
         qa: PlausibilityJudge | None = None,
     ) -> None:
@@ -46,6 +47,7 @@ class JournalAgent:
         self._max_calls = max_tool_calls
         self._memory_recent = memory_recent  # async (session, user) -> list[ConversationMemory], or None
         self._feedback_recent = feedback_recent  # async (session, user) -> list[UserFeedback], or None
+        self._saved_foods = saved_foods  # async (session, user) -> list[FoodAlias], or None
         self._trace = trace or NoopTraceSink()
         self._qa = qa
 
@@ -55,6 +57,9 @@ class JournalAgent:
         todos: list[str] = []
         recent: list[ConversationMemory] = await self._memory_recent(session, context.user) if self._memory_recent else []
         feedback: list = await self._feedback_recent(session, context.user) if self._feedback_recent else []
+        saved_foods: list = (
+            await self._saved_foods(session, context.user) if self._saved_foods and context.user is not None else []
+        )
 
         calls = 0
         qa_notes: list[str] = []
@@ -62,6 +67,8 @@ class JournalAgent:
             try:
                 # qa_notes is passed only after a rejection so plain model fakes keep working.
                 extra = {"qa_notes": qa_notes} if qa_notes else {}
+                if saved_foods:
+                    extra["saved_foods"] = saved_foods
                 reply = await self._model.next(context, recent, exchanges, feedback, **extra)
             except AgentProviderUnavailableError:
                 logger.exception("Agent model call failed")

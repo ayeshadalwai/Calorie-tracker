@@ -27,6 +27,7 @@ from app.messaging.mattermost_frontend import MattermostFrontend
 from app.messaging.mattermost_websocket_listener import MattermostWebSocketListener
 from app.messaging.telegram_frontend import TelegramFrontend
 from app.scheduling import cleanup_jobs, report_scheduler
+from app.services import saved_foods_seed
 from app.web.health import create_management_app
 
 logging.basicConfig(level=logging.INFO)
@@ -52,6 +53,12 @@ async def main() -> None:
         frontends.append(mattermost_frontend)
         mattermost_listener = MattermostWebSocketListener(settings, mattermost_frontend)
         mattermost_listener.start()
+
+    try:
+        await saved_foods_seed.seed_from_settings(settings)
+    except Exception:
+        # A bad personal list must never stop the bot.
+        logger.exception("Saved foods import failed; continuing without it")
 
     registry = FrontendRegistry(frontends)
     journal = build_journal_application_service(settings)
