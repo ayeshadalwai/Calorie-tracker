@@ -57,12 +57,15 @@ class Settings(BaseSettings):
     telegram_webhook_secret: str = Field(default="", alias="TELEGRAM_WEBHOOK_SECRET")
     allowed_telegram_user_ids: str = Field(default="", alias="ALLOWED_TELEGRAM_USER_IDS")
     admin_telegram_user_ids: str = Field(default="", alias="ADMIN_TELEGRAM_USER_IDS")
-    default_timezone: str = Field(default="Europe/Bucharest", alias="DEFAULT_TIMEZONE")
+    default_timezone: str = Field(default="Asia/Muscat", alias="DEFAULT_TIMEZONE")
 
     # OpenAI
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
     openai_base_url: str = Field(default="https://api.openai.com/v1", alias="OPENAI_BASE_URL")
-    openai_model: str = Field(default="gpt-5.6-luna", alias="OPENAI_MODEL")
+    openai_model: str = Field(default="gpt-6-luna", alias="OPENAI_MODEL")
+    # Sent as reasoning_effort on agent chat-completions calls when set. GPT-6 Luna
+    # only allows function calling on chat completions with reasoning_effort "none".
+    openai_reasoning_effort: str = Field(default="none", alias="OPENAI_REASONING_EFFORT")
     agent_max_tool_calls: int = Field(default=10, alias="AGENT_MAX_TOOL_CALLS")
     qa_gate_enabled: bool = Field(default=True, alias="QA_GATE_ENABLED")
     qa_model: str = Field(default="", alias="QA_MODEL")

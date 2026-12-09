@@ -105,6 +105,8 @@ class OpenAiJournalAgentModel:
             "tools": tool_definitions(),
             "tool_choice": "auto",
         }
+        if self._settings.openai_reasoning_effort:
+            body["reasoning_effort"] = self._settings.openai_reasoning_effort
         try:
             payload = await request_bounded_json(
                 self._http,
