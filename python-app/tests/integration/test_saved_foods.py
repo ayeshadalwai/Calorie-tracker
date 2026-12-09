@@ -89,3 +89,24 @@ async def test_agent_passes_saved_foods_to_the_model():
         await session.commit()
         await agent.run(session, AgentContext(user=user, chat_id="1", message="hi"))
     assert seen["saved_foods"] == ["latte"]
+
+
+@pytest.mark.asyncio
+async def test_seed_from_settings_imports_for_each_admin(tmp_path):
+    from app.config import Settings
+
+    path = _write_csv(tmp_path, "name,kcal,serving\nkarak,185,1 large cup\n")
+    settings = Settings(SAVED_FOODS_FILE=str(path), ADMIN_TELEGRAM_USER_IDS="700903, 700904")
+    await saved_foods_seed.seed_from_settings(settings)
+    async with session_scope() as session:
+        for telegram_id in (700903, 700904):
+            user = await get_or_create_by_telegram_user_id(session, telegram_id, None, "Asia/Muscat")
+            names = [a.alias for a in await food_alias_repo.list_by_user(session, user)]
+            assert names == ["karak"]
+
+
+@pytest.mark.asyncio
+async def test_seed_from_settings_ignores_a_missing_file(tmp_path):
+    from app.config import Settings
+
+    await saved_foods_seed.seed_from_settings(Settings(SAVED_FOODS_FILE=str(tmp_path / "nope.csv"), ADMIN_TELEGRAM_USER_IDS="1"))
