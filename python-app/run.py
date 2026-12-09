@@ -12,6 +12,7 @@ import uvicorn
 
 from app.agent.builder import build_journal_application_service
 from app.config import get_settings
+from app.db import fresh_bootstrap
 from app.integrations.openai_transcription import OpenAiVoiceTranscriber
 from app.integrations.openai_vision import OpenAiFoodMediaExtractor
 from app.main import app as public_app
@@ -105,6 +106,11 @@ def _migrate_database() -> None:
     manual redeploy, rollback). Alembic no-ops past revisions already
     applied, so this is safe and cheap to run every time.
     """
+    try:
+        asyncio.run(fresh_bootstrap.bootstrap_if_empty(get_settings().asyncpg_dsn))
+    except Exception:
+        logger.exception("Could not prepare an empty database; refusing to start")
+        sys.exit(1)
     result = subprocess.run(["alembic", "upgrade", "head"], check=False)
     if result.returncode != 0:
         logger.error("Alembic migration failed; refusing to start with a stale schema")
