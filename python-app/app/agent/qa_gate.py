@@ -83,7 +83,7 @@ class PlausibilityJudge:
             issues = verdict.get("issues")
             issues = " ".join(issues.split())[:_MAX_ISSUES_CHARS] if isinstance(issues, str) else ""
             return QaVerdict(verdict["plausible"], issues)
-        except Exception:
+        except Exception:  # noqa: BLE001 - fail open: the gate must never take the bot down
             logger.warning("QA gate unavailable; letting the reply through", exc_info=True)
             return QaVerdict(True)
 
