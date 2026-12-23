@@ -204,12 +204,12 @@ class JournalAgent:
             if lines:
                 receipts.append("\n".join(lines))
 
-        durable_receipt = self._fallback_durable_tool_receipt(exchanges)
+        durable_receipt = self._fallback_durable_tool_receipt(exchanges, skip_estimates=bool(batches))
         if durable_receipt:
             receipts.append(durable_receipt)
         return self._safe_reply("\n".join(receipt for receipt in receipts if receipt)) if receipts else None
 
-    def _fallback_durable_tool_receipt(self, exchanges: list[AgentExchange]) -> str | None:
+    def _fallback_durable_tool_receipt(self, exchanges: list[AgentExchange], skip_estimates: bool = False) -> str | None:
         """Acknowledge durable non-journal tool work after a provider outage."""
         lines: list[str] = []
         for exchange in exchanges:
@@ -220,7 +220,7 @@ class JournalAgent:
                 products = data.get("products")
                 if isinstance(products, list) and products:
                     lines.append(f"Found {len(products)} packaged nutrition choices. Reply with the one you want to use.")
-            elif exchange.call.name == "estimate_food":
+            elif exchange.call.name == "estimate_food" and not skip_estimates:
                 item = data.get("item")
                 if isinstance(item, dict):
                     name = item.get("name") if isinstance(item.get("name"), str) else "food"

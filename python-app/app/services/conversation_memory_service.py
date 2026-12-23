@@ -5,8 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models.conversation import ConversationMemory
 from app.db.models.users import FoodUser
 from app.repositories import conversation_memory_repo
+from app.services.journal_application_service import unavailable
 
 MAX_CONTENT_LENGTH = 3500
+_UNAVAILABLE_REPLIES = {unavailable(False), unavailable(True)}
 
 
 def _truncate(text: str | None) -> str:
@@ -25,7 +27,12 @@ async def record_turn(session: AsyncSession, user: FoodUser, user_message: str, 
     bootstrap that provisions a first-time user) -- a real bug in the Java
     former implementation did exactly that at one call site and double-recorded memory for
     the same logical turn. Keep this called from exactly one place: the inbox
-    worker's main message-handling path, right after computing the real reply."""
+    worker's main message-handling path, right after computing the real reply.
+
+    A turn whose reply is the generic "cannot process" fallback is not recorded:
+    nothing was done, and keeping it makes the model act on the old request later."""
+    if assistant_message in _UNAVAILABLE_REPLIES:
+        return
     now = datetime.now(UTC)
     session.add(ConversationMemory(user_id=user.id, role="user", content=_truncate(user_message), created_at=now))
     session.add(ConversationMemory(user_id=user.id, role="assistant", content=_truncate(assistant_message), created_at=now))

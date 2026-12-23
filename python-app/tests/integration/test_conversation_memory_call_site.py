@@ -56,7 +56,13 @@ async def test_first_message_from_a_brand_new_user_records_exactly_one_pair_even
 
 
 @pytest.mark.asyncio
-async def test_a_real_conversational_turn_records_exactly_one_user_assistant_pair():
+async def test_a_real_conversational_turn_records_exactly_one_user_assistant_pair(monkeypatch):
+    # Without an API key the agent answers with the generic "cannot process"
+    # fallback, which is deliberately not remembered. Allow it here so this test
+    # still checks the call site records one pair, not zero or two.
+    from app.services import conversation_memory_service
+
+    monkeypatch.setattr(conversation_memory_service, "_UNAVAILABLE_REPLIES", set())
     inbound = InboundMessage(
         provider="telegram",
         event_id="evt-second",
