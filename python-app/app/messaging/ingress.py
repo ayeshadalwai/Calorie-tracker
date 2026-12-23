@@ -2,7 +2,7 @@ import json
 import logging
 import re
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -218,7 +218,24 @@ def deserialize(payload: str) -> InboundMessage:
         raise InboundPayloadError("The persisted inbox payload is invalid.") from failure
 
 
-async def accept(session: AsyncSession, message: InboundMessage) -> bool:
+# Telegram keeps undelivered updates for at most 24 hours; allow a margin.
+MAX_SENT_AT_AGE = timedelta(hours=48)
+
+
+def _received_at(sent_at: datetime | None, now: datetime) -> datetime:
+    """When the user sent the message, so a meal sent while the bot was off is
+    dated by when it was sent, not when it was picked up. Falls back to now for
+    a missing, future or implausibly old provider timestamp."""
+    if sent_at is None:
+        return now
+    if sent_at.tzinfo is None:
+        sent_at = sent_at.replace(tzinfo=UTC)
+    if sent_at > now or now - sent_at > MAX_SENT_AT_AGE:
+        return now
+    return sent_at
+
+
+async def accept(session: AsyncSession, message: InboundMessage, sent_at: datetime | None = None) -> bool:
     """Idempotent on (provider, event_id) -- at-least-once provider delivery
     (e.g. Telegram retrying its webhook call) must not create duplicate rows.
 
@@ -232,13 +249,13 @@ async def accept(session: AsyncSession, message: InboundMessage) -> bool:
         logger.warning("Rejected invalid inbound message before persistence")
         return False
 
-    received_at = datetime.now(UTC)
+    now = datetime.now(UTC)
     row = MessagingInboxMessage(
         provider=message.provider,
         event_id=message.event_id,
         payload=payload,
-        received_at=received_at,
-        next_attempt_at=received_at,
+        received_at=_received_at(sent_at, now),
+        next_attempt_at=now,
     )
     session.add(row)
     try:

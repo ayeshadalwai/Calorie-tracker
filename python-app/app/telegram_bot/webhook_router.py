@@ -94,7 +94,7 @@ async def telegram_webhook(
         return Response(status_code=200)
 
     async with session_scope() as session:
-        accepted = await ingress.accept(session, inbound)
+        accepted = await ingress.accept(session, inbound, sent_at=update.message.date if update.message else None)
     logger.info("Telegram webhook handled: event_id=%s accepted=%s", update.update_id, accepted)
 
     return Response(status_code=200)

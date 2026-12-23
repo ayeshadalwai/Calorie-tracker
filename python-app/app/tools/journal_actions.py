@@ -457,11 +457,19 @@ async def _undo_last_change(executor, session, context, args, todos) -> AgentToo
 
 async def _today_totals(executor, session, context) -> dict[str, Any]:
     """Today's calorie total, computed in code so the model never has to add up entries."""
+    from zoneinfo import ZoneInfo
+
     rows = await executor._for_today(session, context)
     total = sum(r.calories or 0 for r in rows)
     settings = await executor._settings_for(session, context)
     target = settings.calorie_target
+    zone = ZoneInfo(settings.timezone)
+    # "Today" is the day the message was sent. A message picked up late (the bot
+    # was off) may belong to an earlier day, so say which day this is.
+    day = food_entry_repo.local_tracking_date(context.started_at.astimezone(zone), zone, settings.day_boundary_hour)
+    current = food_entry_repo.local_tracking_date(datetime.now(UTC).astimezone(zone), zone, settings.day_boundary_hour)
     totals: dict[str, Any] = {
+        "date": day.isoformat(), "isToday": day == current,
         "calories": total, "entries": len(rows), "target": "unset" if target is None else target, "targetMode": settings.target_mode,
     }
     if target is not None:

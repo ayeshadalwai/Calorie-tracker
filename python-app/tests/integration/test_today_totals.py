@@ -28,6 +28,7 @@ async def test_log_and_list_return_todays_total_and_target_gap():
         ]), [])
         await session.commit()
         assert logged.data["today"]["calories"] == 460
+        assert logged.data["today"]["isToday"] is True
         assert logged.data["today"]["entries"] == 2
         assert logged.data["today"]["target"] == "unset"
         assert "targetMinusCalories" not in logged.data["today"]
@@ -45,3 +46,21 @@ async def test_log_and_list_return_todays_total_and_target_gap():
 
         failed = await executor.execute(session, context, _call("apply_journal_actions", actions=[{"type": "BOGUS"}]), [])
         assert "today" not in failed.data
+
+
+@pytest.mark.asyncio
+async def test_a_message_sent_yesterday_reports_yesterdays_total_not_today():
+    from datetime import UTC, datetime, timedelta
+
+    executor = JournalToolExecutor()
+    async with session_scope() as session:
+        user = await get_or_create_by_telegram_user_id(session, 701102, "Late", "Asia/Muscat")
+        await session.commit()
+        sent = datetime.now(UTC) - timedelta(days=1)
+        context = AgentContext(user=user, chat_id="1", message="dinner", started_at=sent)
+        logged = await executor.execute(session, context, _call("apply_journal_actions", actions=[
+            {"type": "CREATE", "description": "biryani", "calories": 650},
+        ]), [])
+        await session.commit()
+    assert logged.data["today"]["isToday"] is False
+    assert logged.data["today"]["calories"] == 650

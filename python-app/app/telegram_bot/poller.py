@@ -40,7 +40,7 @@ async def handle_update(raw: dict) -> None:
     if inbound is None:
         return
     async with session_scope() as session:
-        accepted = await ingress.accept(session, inbound)
+        accepted = await ingress.accept(session, inbound, sent_at=update.message.date if update.message else None)
     logger.info("Telegram poll handled: event_id=%s accepted=%s", update.update_id, accepted)
 
 
