@@ -52,7 +52,7 @@ class UserSettings(Base):
     pinned_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     onboarding_stage: Mapped[str] = mapped_column(String(MAX_PROVIDER_CHARS), default="NAME", server_default="NAME")
-    preferred_language: Mapped[str] = mapped_column(String(2), default="ro", server_default="ro")
+    preferred_language: Mapped[str] = mapped_column(String(2), default="en", server_default="en")
     # Hour (0-23, local time) the tracking day starts at. 0 (midnight) matches
     # the original calendar-day behavior every existing user already has.
     day_boundary_hour: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

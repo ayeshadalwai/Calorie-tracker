@@ -59,7 +59,8 @@ async def test_weekly_summary_aggregates_per_day_and_returns_total_average_targe
     assert data["endDate"] == today.isoformat()
     assert data["startDate"] == (today - timedelta(days=6)).isoformat()
     assert data["weeklyCalories"] == 1050
-    assert data["dailyAverage"] == 150
+    assert data["daysLogged"] == 3
+    assert data["dailyAverage"] == 350  # 1050 over the 3 days that have entries, not over 7
     assert data["target"] == "unset"  # default user has no target
     days_by_date = {d["date"]: d for d in data["days"]}
     assert days_by_date[today.isoformat()]["calories"] == 500

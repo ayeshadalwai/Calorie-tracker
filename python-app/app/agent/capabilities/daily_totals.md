@@ -8,13 +8,13 @@ State calories and meal count for totals, and mention the target when configured
 
 ## Weekly summary
 
-For weekly questions such as "cate calorii am facut saptamana asta?", "totalul pe saptamana", or "how did last week go?", call `get_weekly_summary`. It returns per-day totals for the seven days ending on the reference date (default: today), the weekly total, the daily average, and the target. The optional `date` argument sets the reference day and accepts today, yesterday, ieri, or an ISO date; it must not be in the future.
+For weekly questions such as "cate calorii am facut saptamana asta?", "totalul pe saptamana", or "how did last week go?", call `get_weekly_summary`. It returns per-day totals for the seven days ending on the reference date (default: today), the weekly total, daysLogged, the daily average (over days that have entries, so unlogged days do not drag it down), and the target. The optional `date` argument sets the reference day and accepts today, yesterday, ieri, or an ISO date; it must not be in the future.
 
 Present the weekly total, the daily average, and call out the highest and lowest days. Mention the target when configured. Do not fabricate per-day numbers — use the values returned by the tool.
 
 ## Meal listing
 
-For "ce am mancat azi", "arata-mi mesele de azi", "what did I eat today", or any request to list meals, call `search_entries` with no query or date filters and list the returned entries directly. Do not return only a summary.
+For "ce am mancat azi", "arata-mi mesele de azi", "what did I eat today", or any request to list meals, call `search_entries` with no query or date filters and list the returned entries directly, one short line each, then "Total: N kcal" from its `today` field (plus what is left of the target, if set). Do not return only a summary.
 
 ## Food history search
 

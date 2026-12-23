@@ -327,9 +327,10 @@ async def apply_journal_actions(executor, session, context, args, todos) -> Agen
         except Exception:
             pass
 
-    return AgentToolResult.success(
-        {"results": results, "successful": changed, "failed": len(results) - changed, "undoAvailable": changed > 0}
-    )
+    data: dict[str, Any] = {"results": results, "successful": changed, "failed": len(results) - changed, "undoAvailable": changed > 0}
+    if changed > 0:
+        data["today"] = await _today_totals(executor, session, context)
+    return AgentToolResult.success(data)
 
 
 async def undo_last_change(executor, session, context, args, todos) -> AgentToolResult:
@@ -454,12 +455,22 @@ async def _undo_last_change(executor, session, context, args, todos) -> AgentToo
 
 # --- read tools (search, get_entry, get_today_summary, get_weekly_summary) ---
 
-async def get_today_summary(executor, session, context, args, todos) -> AgentToolResult:
+async def _today_totals(executor, session, context) -> dict[str, Any]:
+    """Today's calorie total, computed in code so the model never has to add up entries."""
     rows = await executor._for_today(session, context)
     total = sum(r.calories or 0 for r in rows)
     settings = await executor._settings_for(session, context)
     target = settings.calorie_target
-    return AgentToolResult.success({"calories": total, "entries": len(rows), "target": "unset" if target is None else target, "targetMode": settings.target_mode})
+    totals: dict[str, Any] = {
+        "calories": total, "entries": len(rows), "target": "unset" if target is None else target, "targetMode": settings.target_mode,
+    }
+    if target is not None:
+        totals["targetMinusCalories"] = target - total
+    return totals
+
+
+async def get_today_summary(executor, session, context, args, todos) -> AgentToolResult:
+    return AgentToolResult.success(await _today_totals(executor, session, context))
 
 
 async def get_weekly_summary(executor, session, context, args, todos) -> AgentToolResult:
@@ -498,13 +509,16 @@ async def get_weekly_summary(executor, session, context, args, todos) -> AgentTo
 
     days = list(per_day.values())
     weekly_total = sum(d["calories"] for d in days)
+    days_logged = sum(1 for d in days if d["entries"] > 0)
     target = settings.calorie_target
     return AgentToolResult.success({
         "startDate": start_date.isoformat(),
         "endDate": end_date.isoformat(),
         "days": days,
         "weeklyCalories": weekly_total,
-        "dailyAverage": round(weekly_total / 7) if weekly_total else 0,
+        "daysLogged": days_logged,
+        # Averaged over days with entries: an unlogged day is missing data, not a 0 kcal day.
+        "dailyAverage": round(weekly_total / days_logged) if days_logged else 0,
         "target": "unset" if target is None else target,
     })
 
@@ -521,7 +535,11 @@ async def search_entries(executor, session, context, args, todos) -> AgentToolRe
     today = food_entry_repo.local_tracking_date(context.started_at.astimezone(zone), zone, settings.day_boundary_hour)
 
     rows = await executor._search_entries_impl(session, context, q, date_arg, from_arg, to_arg, zone, today, settings.day_boundary_hour)
-    return AgentToolResult.success({"entries": [_summary(r) for r in rows[:10]]})
+    data: dict[str, Any] = {"entries": [_summary(r) for r in rows[:10]]}
+    if not (q or date_arg or from_arg or to_arg):
+        # A plain "what did I eat today" listing: give the day's total with it.
+        data["today"] = await _today_totals(executor, session, context)
+    return AgentToolResult.success(data)
 
 
 async def get_entry(executor, session, context, args, todos) -> AgentToolResult:

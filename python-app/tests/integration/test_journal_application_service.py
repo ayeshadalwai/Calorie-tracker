@@ -197,14 +197,14 @@ async def test_non_slash_message_without_agent_uses_default_preferred_language()
         reply = await journal.handle(session, user, "1", "cate calorii azi?")
         await session.commit()
 
-    # Default preferred_language is "ro" for new users
-    assert "Nu pot procesa" in reply
+    # Default preferred_language is "en" for new users (English-only fork)
+    assert "I cannot process" in reply
     async with session_scope() as session:
         from app.repositories.food_user_repo import get_settings
 
         settings = await get_settings(session, user.id)
         # v2.0: non-slash messages no longer call set_preferred_language
-        assert settings.preferred_language == "ro"  # unchanged from default
+        assert settings.preferred_language == "en"  # unchanged from default
 
 
 @pytest.mark.asyncio
@@ -229,9 +229,9 @@ async def test_slash_commands_do_not_change_preferred_language():
     async with session_scope() as session:
         user = await _make_user(session)
         await session.commit()
-        # Default preferred_language is "ro" for new users
+        # Default preferred_language is "en" for new users (English-only fork)
         reply = await journal.handle(session, user, "1", "/help")
-    assert "Comenzi" in reply
+    assert "Commands:" in reply
 
 
 @pytest.mark.asyncio
@@ -261,6 +261,6 @@ async def test_undo_slash_command_without_an_agent_is_unavailable_not_unknown():
         user = await _make_user(session, 90002)
         await session.commit()
         reply = await journal.handle(session, user, "1", "/undo")
-    # New users default to preferred_language="ro" (see UserSettings.preferred_language).
-    assert "nu pot procesa" in reply.lower()
+    # New users default to preferred_language="en" (see UserSettings.preferred_language).
+    assert "i cannot process" in reply.lower()
     assert "unknown" not in reply.lower() and "necunosc" not in reply.lower()
