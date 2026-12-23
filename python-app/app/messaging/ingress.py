@@ -218,8 +218,9 @@ def deserialize(payload: str) -> InboundMessage:
         raise InboundPayloadError("The persisted inbox payload is invalid.") from failure
 
 
-# Telegram keeps undelivered updates for at most 24 hours; allow a margin.
-MAX_SENT_AT_AGE = timedelta(hours=48)
+# Telegram keeps undelivered updates for 24 hours, but the Cloudflare relay keeps
+# them while the laptop is off (a long weekend or a short holiday).
+MAX_SENT_AT_AGE = timedelta(days=10)
 
 
 def _received_at(sent_at: datetime | None, now: datetime) -> datetime:

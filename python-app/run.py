@@ -75,8 +75,11 @@ async def main() -> None:
     ]
     if settings.food_journal_scheduling_enabled:
         tasks.append(asyncio.create_task(inbox_worker.run_forever(stop_event, deps), name="inbox-worker"))
-        if settings.telegram_frontend_enabled and settings.telegram_delivery_mode.strip().lower() == "polling":
+        delivery_mode = settings.telegram_delivery_mode.strip().lower()
+        if settings.telegram_frontend_enabled and delivery_mode == "polling":
             tasks.append(asyncio.create_task(telegram_poller.run_forever(settings, stop_event), name="telegram-poller"))
+        elif settings.telegram_frontend_enabled and delivery_mode == "relay":
+            tasks.append(asyncio.create_task(telegram_poller.run_relay(settings, stop_event), name="telegram-relay"))
         tasks.append(asyncio.create_task(outbox_dispatcher.run_forever(registry, stop_event), name="outbox-dispatcher"))
         tasks.append(asyncio.create_task(daily_status_dispatcher.run_forever(registry, stop_event), name="daily-status-dispatcher"))
         tasks.append(asyncio.create_task(pinned_status_dispatcher.run_forever(telegram_frontend, stop_event), name="pinned-status-dispatcher"))

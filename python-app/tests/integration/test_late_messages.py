@@ -25,7 +25,8 @@ def test_received_at_uses_send_time_only_when_plausible():
     assert ingress._received_at(evening.replace(tzinfo=None), now) == evening
     assert ingress._received_at(None, now) == now
     assert ingress._received_at(now + timedelta(minutes=5), now) == now  # future: distrust
-    assert ingress._received_at(now - timedelta(days=5), now) == now  # older than Telegram keeps updates
+    assert ingress._received_at(now - timedelta(days=4), now) == now - timedelta(days=4)  # kept by the relay over a weekend
+    assert ingress._received_at(now - timedelta(days=11), now) == now  # implausibly old
 
 
 @pytest.mark.asyncio

@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     telegram_webhook_secret: str = Field(default="", alias="TELEGRAM_WEBHOOK_SECRET")
     # "polling" needs no public address (laptop, server without a domain); "webhook" needs public HTTPS.
     telegram_delivery_mode: str = Field(default="polling", alias="TELEGRAM_DELIVERY_MODE")
+    # "relay": Telegram delivers to a Cloudflare Worker (cloudflare/worker.js) that keeps
+    # messages while this machine is off; the bot collects them from RELAY_URL.
+    relay_url: str = Field(default="", alias="RELAY_URL")
+    relay_password: str = Field(default="", alias="RELAY_PASSWORD")
     allowed_telegram_user_ids: str = Field(default="", alias="ALLOWED_TELEGRAM_USER_IDS")
     admin_telegram_user_ids: str = Field(default="", alias="ADMIN_TELEGRAM_USER_IDS")
     default_timezone: str = Field(default="Asia/Muscat", alias="DEFAULT_TIMEZONE")
