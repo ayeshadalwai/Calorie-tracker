@@ -24,6 +24,7 @@ from app.repositories import messaging_identity_repo, telegram_access_repo
 from app.repositories.food_user_repo import get_or_create_by_telegram_user_id
 from app.repositories.messaging_inbox_repo import lock_ready, lock_retry_candidate
 from app.services import (
+    food_log_export,
     message_link_service,
     messaging_daily_status_service,
     telegram_admin_service,
@@ -230,6 +231,10 @@ async def handle_message(
             return
         await messaging_identity_repo.ensure_route(session, user, message.provider, message.conversation_id)
 
+        if message.provider == "telegram" and _command(text) in EXPORT_COMMANDS:
+            await _send_food_log(session, deps, message, user)
+            return
+
         final_text = text
 
         async def _run_journal() -> str:
@@ -275,6 +280,29 @@ async def handle_message(
     finally:
         await _stop_typing(typing_stop, typing_task)
         logger.info("Inbox processing complete: provider=%s event_id=%s elapsed_ms=%d", message.provider, message.event_id, (perf_counter() - started) * 1000)
+
+
+EXPORT_COMMANDS = {"/export", "/log"}
+
+
+def _command(text: str) -> str:
+    parts = text.strip().lower().split(maxsplit=1)
+    return parts[0].split("@", 1)[0] if parts else ""
+
+
+async def _send_food_log(session, deps: InboxWorkerDeps, message: InboundMessage, user) -> None:
+    """Send the user's food log as a file. Deterministic: no model call."""
+    frontend = deps.frontends.find(message.provider)
+    send_document = getattr(frontend, "send_document", None)
+    if frontend is None or not callable(send_document):
+        await outbox.reply(session, message.provider, message.conversation_id, "I can't send files here.")
+        return
+    filename, data = await food_log_export.build(session, user)
+    try:
+        await send_document(message.conversation_id, filename, data, "Your food log. Open it to see daily totals and every meal.")
+    except Exception:
+        logger.exception("Food log export failed: provider=%s event_id=%s", message.provider, message.event_id)
+        await outbox.reply(session, message.provider, message.conversation_id, "I couldn't send your food log just now. Please try /export again.")
 
 
 async def _persist_retry_after_aborted_transaction(row_id: int, *, terminal: bool = False) -> None:

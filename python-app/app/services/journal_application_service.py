@@ -99,7 +99,7 @@ async def command(
             if romanian
             else "I can log several meals from one message, including past dates; estimate nutrition; and move, edit, "
             "or delete entries immediately with a 10-minute Undo window.\n\nCommands: /start, /help, /today, /report, "
-            "/settings, /cancel, /privacy, /undo, /feedback, /bug" + admin_commands
+            "/settings, /export, /cancel, /privacy, /undo, /feedback, /bug" + admin_commands
         )
     if cmd in ("/today", "/report"):
         return await _today_text(session, user, settings, romanian, reference_time)

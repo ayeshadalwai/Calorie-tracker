@@ -45,6 +45,13 @@ class TelegramFrontend:
         message = await self._bot.send_message(chat_id=int(conversation_id), text=text)
         return str(message.message_id)
 
+    async def send_document(self, conversation_id: str, filename: str, data: bytes, caption: str | None = None) -> None:
+        from aiogram.types import BufferedInputFile
+
+        await self._bot.send_document(
+            chat_id=int(conversation_id), document=BufferedInputFile(data, filename=filename), caption=caption
+        )
+
     async def send_typing(self, conversation_id: str) -> None:
         """Show immediate, ephemeral progress while a durable inbox job runs."""
         if self._bot is None:
