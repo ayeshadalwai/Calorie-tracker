@@ -9,7 +9,7 @@ import pytest
 
 from app.config import get_settings
 from app.db.base import session_scope
-from app.db.models.entries import FoodEntry
+from app.db.models.entries import FoodEntry, FoodItem
 from app.messaging import inbox_worker, ingress
 from app.messaging.frontend_registry import FrontendRegistry
 from app.messaging.inbound_message import InboundMessage
@@ -67,7 +67,10 @@ async def _user_with_meals(telegram_id):
     async with session_scope() as session:
         user = await get_or_create_by_telegram_user_id(session, telegram_id, "Weekly", "Asia/Muscat")
         await messaging_identity_repo.ensure_route(session, user, "telegram", str(telegram_id))
-        session.add(_entry(user.id, _local(2026, 12, 14, 8), 300, "Latte and toast"))
+        meal = _entry(user.id, _local(2026, 12, 14, 8), 300, "Latte and toast")
+        meal.items = [FoodItem(name="Latte", calories=130), FoodItem(name="toast", calories=170)]
+        session.add(meal)
+        session.add(_entry(user.id, _local(2026, 12, 15, 9), 130, "lattes"))
         session.add(_entry(user.id, _local(2026, 12, 14, 19), 700, "=chicken kottu"))
         session.add(_entry(user.id, _local(2026, 12, 16, 13), 500, "Shawarma"))
         session.add(_entry(user.id, _local(2026, 12, 21, 9), 999, "After the week"))
@@ -89,11 +92,12 @@ async def test_scheduled_backup_sends_once_silently_with_csv_and_summary():
     rows = list(csv.reader(io.StringIO(mine[0]["data"].decode("utf-8-sig"))))
     assert rows[0] == ["date", "time", "food", "kcal"]
     assert ["2026-12-14", "19:00", "'=chicken kottu", "700"] in rows  # formula-safe
-    assert len(rows) == 5  # header + every meal, including ones after the week
+    assert len(rows) == 6  # header + every meal, including ones after the week
 
     caption = mine[0]["caption"]
-    assert "13 Dec to 19 Dec: 2 of 7 days logged, average 750 kcal per logged day." in caption
-    assert "the evening (4-9pm): 700 kcal, 47% of the week" in caption
+    assert "13 Dec to 19 Dec: 3 of 7 days logged, average 543 kcal per logged day." in caption
+    assert "the evening (4-9pm): 700 kcal, 43% of the week" in caption
+    assert "Top sources: =chicken kottu 700, shawarma 500, latte 260 kcal." in caption
 
     await weekly_backup.run_once(frontend, now=sunday_late + timedelta(hours=1))
     assert len([s for s in frontend.sent if s["chat"] == "701401"]) == 1  # once per week

@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import session_scope
+from app.db.models.entries import FoodItem
 from app.db.models.messaging import MessagingRoute
 from app.db.models.users import FoodUser, UserSettings
 from app.repositories import food_entry_repo, food_user_repo, report_delivery_repo
@@ -42,6 +43,35 @@ def _period(hour: int) -> str:
         if (start <= hour < end) if start < end else (hour >= start or hour < end):
             return name
     return "night"
+
+
+def _food_key(name: str) -> str:
+    """Simple matching so "Latte", "lattes" and "latte " count as one food."""
+    words = " ".join(name.lower().replace(",", " ").split())
+    return words[:-1] if len(words) > 3 and words.endswith("s") and not words.endswith("ss") else words
+
+
+async def top_sources(session: AsyncSession, entries, limit: int = 3) -> list[tuple[str, int]]:
+    """Foods ranked by total calories. Uses each meal's itemised foods; a meal
+    with no itemised calories counts under its own message."""
+    ids = [e.id for e in entries]
+    items = (await session.execute(select(FoodItem).where(FoodItem.entry_id.in_(ids)))).scalars().all() if ids else []
+    by_entry: dict[int, list[FoodItem]] = {}
+    for item in items:
+        if item.calories:
+            by_entry.setdefault(item.entry_id, []).append(item)
+    totals: dict[str, int] = {}
+    shown: dict[str, str] = {}
+    for entry in entries:
+        parts = [(i.name, i.calories) for i in by_entry.get(entry.id, [])] or [(entry.original_message or "", entry.calories or 0)]
+        for name, kcal in parts:
+            key = _food_key(name)
+            if not key or not kcal:
+                continue
+            totals[key] = totals.get(key, 0) + kcal
+            shown.setdefault(key, " ".join(name.split()).lower())
+    ranked = sorted(totals, key=lambda k: (-totals[k], k))[:limit]
+    return [(shown[k], totals[k]) for k in ranked]
 
 
 def _cell(value: str) -> str:
@@ -86,6 +116,9 @@ async def summary_text(session: AsyncSession, user: FoodUser, settings: UserSett
         f"You ate the most in the {top} ({labels[top]}): {by_period[top]} kcal, {share}% of the week.",
         " | ".join(f"{name.capitalize()} {by_period[name]}" for name, *_ in PERIODS),
     ]
+    top_foods = await top_sources(session, entries)
+    if top_foods:
+        lines.append("Top sources: " + ", ".join(f"{name} {kcal}" for name, kcal in top_foods) + " kcal.")
     if settings.calorie_target is not None:
         lines.append(f"Target: {settings.calorie_target} kcal a day.")
     return "\n".join(lines)
