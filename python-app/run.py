@@ -28,7 +28,7 @@ from app.messaging.mattermost_frontend import MattermostFrontend
 from app.messaging.mattermost_websocket_listener import MattermostWebSocketListener
 from app.messaging.telegram_frontend import TelegramFrontend
 from app.scheduling import cleanup_jobs, report_scheduler
-from app.services import saved_foods_seed
+from app.services import saved_foods_seed, weekly_backup
 from app.telegram_bot import poller as telegram_poller
 from app.web.health import create_management_app
 
@@ -84,6 +84,8 @@ async def main() -> None:
         tasks.append(asyncio.create_task(daily_status_dispatcher.run_forever(registry, stop_event), name="daily-status-dispatcher"))
         tasks.append(asyncio.create_task(pinned_status_dispatcher.run_forever(telegram_frontend, stop_event), name="pinned-status-dispatcher"))
         tasks.append(asyncio.create_task(report_scheduler.run_forever(stop_event), name="report-scheduler"))
+        if telegram_frontend.enabled():
+            tasks.append(asyncio.create_task(weekly_backup.run_forever(telegram_frontend, stop_event), name="weekly-backup"))
         tasks.append(asyncio.create_task(cleanup_jobs.run_forever(stop_event), name="cleanup-jobs"))
     else:
         logger.info("FOOD_JOURNAL_SCHEDULING_ENABLED=false: background workers not started")

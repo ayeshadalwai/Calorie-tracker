@@ -28,6 +28,7 @@ from app.services import (
     message_link_service,
     messaging_daily_status_service,
     telegram_admin_service,
+    weekly_backup,
 )
 from app.services.conversation_memory_service import record_turn
 from app.services.journal_application_service import JournalApplicationService
@@ -234,6 +235,9 @@ async def handle_message(
         if message.provider == "telegram" and _command(text) in EXPORT_COMMANDS:
             await _send_food_log(session, deps, message, user)
             return
+        if message.provider == "telegram" and _command(text) == "/weekly":
+            await _send_weekly_backup(session, deps, message, user)
+            return
 
         final_text = text
 
@@ -303,6 +307,21 @@ async def _send_food_log(session, deps: InboxWorkerDeps, message: InboundMessage
     except Exception:
         logger.exception("Food log export failed: provider=%s event_id=%s", message.provider, message.event_id)
         await outbox.reply(session, message.provider, message.conversation_id, "I couldn't send your food log just now. Please try /export again.")
+
+
+async def _send_weekly_backup(session, deps: InboxWorkerDeps, message: InboundMessage, user) -> None:
+    """The weekly CSV and summary, on demand. Deterministic: no model call."""
+    frontend = deps.frontends.find(message.provider)
+    send_document = getattr(frontend, "send_document", None)
+    if frontend is None or not callable(send_document):
+        await outbox.reply(session, message.provider, message.conversation_id, "I can't send files here.")
+        return
+    filename, data, caption = await weekly_backup.build(session, user, datetime.now(UTC), scheduled=False)
+    try:
+        await send_document(message.conversation_id, filename, data, caption)
+    except Exception:
+        logger.exception("Weekly backup send failed: provider=%s event_id=%s", message.provider, message.event_id)
+        await outbox.reply(session, message.provider, message.conversation_id, "I couldn't send the file just now. Please try /weekly again.")
 
 
 async def _persist_retry_after_aborted_transaction(row_id: int, *, terminal: bool = False) -> None:
