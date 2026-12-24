@@ -318,7 +318,7 @@ async def _send_weekly_backup(session, deps: InboxWorkerDeps, message: InboundMe
         return
     filename, data, caption = await weekly_backup.build(session, user, datetime.now(UTC), scheduled=False)
     try:
-        await send_document(message.conversation_id, filename, data, caption)
+        await send_document(message.conversation_id, filename, data, caption, html=True)
     except Exception:
         logger.exception("Weekly backup send failed: provider=%s event_id=%s", message.provider, message.event_id)
         await outbox.reply(session, message.provider, message.conversation_id, "I couldn't send the file just now. Please try /weekly again.")

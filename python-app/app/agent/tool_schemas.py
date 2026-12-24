@@ -144,6 +144,7 @@ def _action_schema() -> dict[str, Any]:
             "entryId": _integer(minimum=1, maximum=MAX_DATABASE_ID),
             "description": _string(max_length=MAX_TEXT_CHARS),
             "name": _string(max_length=MAX_TEXT_CHARS),
+            "shortName": _string(max_length=60),
             "calories": _integer(minimum=MIN_CALORIES, maximum=MAX_CALORIES),
             "quantity": _number(minimum=float(MIN_QUANTITY), maximum=float(MAX_QUANTITY), exclusive_minimum=float(MIN_QUANTITY), multiple_of=float(QUANTITY_STEP)),
             "unit": {"type": "string", "enum": ["g", "ml", "piece", "portion", "unspecified"]},
@@ -239,7 +240,8 @@ def tool_definitions() -> list[dict[str, Any]]:
             "apply_journal_actions",
             "Apply independent journal mutations immediately. Each CREATE needs a description/name or a server-issued quoteId, "
             "and either calories or a server-issued quoteId; quantity is optional when calories are explicit. Never provide source URLs: provenance is copied only from "
-            "the selected server quote. EDIT/MOVE/DELETE need entryId. EDIT calories "
+            "the selected server quote. Give each CREATE a shortName: the dish in 2-4 words, e.g. 'Chicken pasta', named the same way every time for the same dish (also on EDIT "
+            "when the dish changes). EDIT/MOVE/DELETE need entryId. EDIT calories "
             "is the entry's replacement total, never an increment or delta. MOVE also needs date. Actions succeed or "
             "fail independently and the result reports each outcome.",
             _object({"actions": {"type": "array", "minItems": 1, "maxItems": MAX_ACTIONS_PER_BATCH, "items": action}}, ["actions"]),

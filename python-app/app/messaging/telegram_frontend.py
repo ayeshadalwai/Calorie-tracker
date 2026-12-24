@@ -46,13 +46,14 @@ class TelegramFrontend:
         return str(message.message_id)
 
     async def send_document(
-        self, conversation_id: str, filename: str, data: bytes, caption: str | None = None, silent: bool = False
+        self, conversation_id: str, filename: str, data: bytes, caption: str | None = None, silent: bool = False,
+        html: bool = False,
     ) -> None:
         from aiogram.types import BufferedInputFile
 
         await self._bot.send_document(
             chat_id=int(conversation_id), document=BufferedInputFile(data, filename=filename), caption=caption,
-            disable_notification=silent,
+            disable_notification=silent, parse_mode="HTML" if html else None,
         )
 
     async def send_typing(self, conversation_id: str) -> None:

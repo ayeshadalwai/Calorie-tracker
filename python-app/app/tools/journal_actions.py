@@ -114,6 +114,14 @@ def _action_failure(action_type: str, message: str) -> dict[str, Any]:
     return {"ok": False, "type": action_type, "message": message}
 
 
+def _short_name(args: dict) -> str | None:
+    """Optional 2-4 word label. Never fails an action: cleaned and cut to fit."""
+    value = args.get("shortName")
+    if not isinstance(value, str):
+        return None
+    return " ".join("".join(c for c in value if ord(c) >= 32).split())[:60].strip() or None
+
+
 async def _create_action(executor, session, context, args, change_set, now, timezone_name) -> dict[str, Any]:
     description = _text(args, "description", MAX_TEXT_CHARS) or _text(args, "name", MAX_TEXT_CHARS)
     calories = _optional_int(args, "calories", min_value=MIN_CALORIES, max_value=MAX_CALORIES)
@@ -174,6 +182,7 @@ async def _create_action(executor, session, context, args, change_set, now, time
 
     eaten_at = _resolve_meal_instant(context, timezone_name, _text(args, "date", MAX_DATE_CHARS), _text(args, "localTime", MAX_DATE_CHARS))
     entry = FoodEntry(user_id=context.user.id, original_message=description, eaten_at=eaten_at, calories=calories, nutrition_source=source, confidence=confidence, created_at=now)
+    entry.short_name = _short_name(args)
     session.add(entry)
     await session.flush()
     quantity_value = Decimal(str(quantity)) if quantity is not None else None
@@ -230,6 +239,11 @@ async def _edit_action(executor, session, context, args, change_set, now, timezo
         calories = entry.calories
     if calories is None or calories < MIN_CALORIES or calories > MAX_CALORIES:
         raise ValidationError(f"Calories must be between {MIN_CALORIES} and {MAX_CALORIES}.")
+    short_name = _short_name(args)
+    if short_name:
+        entry.short_name = short_name
+    elif description != entry.original_message:
+        entry.short_name = None  # renamed later from the new description
     entry.revise(description, calories)
     executor._synchronize_items_after_edit(current, description, calories)
     after = snapshot.capture(entry, current, evidence_by_item_id)

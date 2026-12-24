@@ -7,6 +7,7 @@ time, or the next time the bot runs after that, and on demand with /weekly."""
 
 import asyncio
 import csv
+import html
 import io
 import logging
 from datetime import UTC, date, datetime, time, timedelta
@@ -16,10 +17,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.base import session_scope
-from app.db.models.entries import FoodItem
 from app.db.models.messaging import MessagingRoute
 from app.db.models.users import FoodUser, UserSettings
 from app.repositories import food_entry_repo, food_user_repo, report_delivery_repo
+from app.services import meal_names
 
 logger = logging.getLogger(__name__)
 
@@ -31,9 +32,9 @@ _EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 
 # Local clock hours: [start, end). Night wraps past midnight.
 PERIODS = (
-    ("morning", "5-11am", 5, 11),
+    ("morning", "5am-11am", 5, 11),
     ("midday", "11am-4pm", 11, 16),
-    ("evening", "4-9pm", 16, 21),
+    ("evening", "4pm-9pm", 16, 21),
     ("night", "9pm-5am", 21, 5),
 )
 
@@ -47,29 +48,21 @@ def _period(hour: int) -> str:
 
 def _food_key(name: str) -> str:
     """Simple matching so "Latte", "lattes" and "latte " count as one food."""
-    words = " ".join(name.lower().replace(",", " ").split())
+    words = " ".join(name.lower().split())
     return words[:-1] if len(words) > 3 and words.endswith("s") and not words.endswith("ss") else words
 
 
-async def top_sources(session: AsyncSession, entries, limit: int = 3) -> list[tuple[str, int]]:
-    """Foods ranked by total calories. Uses each meal's itemised foods; a meal
-    with no itemised calories counts under its own message."""
-    ids = [e.id for e in entries]
-    items = (await session.execute(select(FoodItem).where(FoodItem.entry_id.in_(ids)))).scalars().all() if ids else []
-    by_entry: dict[int, list[FoodItem]] = {}
-    for item in items:
-        if item.calories:
-            by_entry.setdefault(item.entry_id, []).append(item)
+def top_sources(entries, limit: int = 3) -> list[tuple[str, int]]:
+    """Meals ranked by total calories, grouped by their short name."""
     totals: dict[str, int] = {}
     shown: dict[str, str] = {}
     for entry in entries:
-        parts = [(i.name, i.calories) for i in by_entry.get(entry.id, [])] or [(entry.original_message or "", entry.calories or 0)]
-        for name, kcal in parts:
-            key = _food_key(name)
-            if not key or not kcal:
-                continue
-            totals[key] = totals.get(key, 0) + kcal
-            shown.setdefault(key, " ".join(name.split()).lower())
+        name = entry.short_name or meal_names.fallback_name(entry.original_message)
+        key = _food_key(name)
+        if not key or not entry.calories:
+            continue
+        totals[key] = totals.get(key, 0) + entry.calories
+        shown.setdefault(key, name[:1].upper() + name[1:])
     ranked = sorted(totals, key=lambda k: (-totals[k], k))[:limit]
     return [(shown[k], totals[k]) for k in ranked]
 
@@ -93,35 +86,37 @@ async def build_csv(session: AsyncSession, user: FoodUser, settings: UserSetting
     return f"calorie-log-{today.isoformat()}.csv", out.getvalue().encode("utf-8-sig")
 
 
+def _span(first_day: date, last_day: date) -> str:
+    if first_day.month == last_day.month:
+        return f"{first_day.day} to {last_day.day} {last_day.strftime('%b')}"
+    return f"{first_day.day} {first_day.strftime('%b')} to {last_day.day} {last_day.strftime('%b')}"
+
+
 async def summary_text(session: AsyncSession, user: FoodUser, settings: UserSettings, first_day: date, last_day: date) -> str:
+    """Telegram HTML: bold headings, a blank line between sections."""
     zone = ZoneInfo(settings.timezone)
     start, _ = food_entry_repo.day_bounds(first_day, zone, settings.day_boundary_hour)
     _, end = food_entry_repo.day_bounds(last_day, zone, settings.day_boundary_hour)
     entries = await food_entry_repo.find_between(session, user, start, end)
-    span = f"{first_day.strftime('%d %b')} to {last_day.strftime('%d %b')}"
+    heading = f"<b>Your week: {_span(first_day, last_day)}</b>"
     if not entries:
-        return f"Nothing logged from {span}."
+        return f"{heading}\nNothing logged."
 
     total = sum(e.calories or 0 for e in entries)
     days_logged = len({food_entry_repo.local_tracking_date(e.eaten_at.astimezone(zone), zone, settings.day_boundary_hour) for e in entries})
     by_period = {name: 0 for name, *_ in PERIODS}
     for entry in entries:
         by_period[_period(entry.eaten_at.astimezone(zone).hour)] += entry.calories or 0
-    labels = {name: label for name, label, *_ in PERIODS}
     top = max(by_period, key=lambda name: by_period[name])
-    share = round(100 * by_period[top] / total) if total else 0
 
-    lines = [
-        f"{span}: {days_logged} of 7 days logged, average {round(total / days_logged)} kcal per logged day.",
-        f"You ate the most in the {top} ({labels[top]}): {by_period[top]} kcal, {share}% of the week.",
-        " | ".join(f"{name.capitalize()} {by_period[name]}" for name, *_ in PERIODS),
-    ]
-    top_foods = await top_sources(session, entries)
-    if top_foods:
-        lines.append("Top sources: " + ", ".join(f"{name} {kcal}" for name, kcal in top_foods) + " kcal.")
-    if settings.calorie_target is not None:
-        lines.append(f"Target: {settings.calorie_target} kcal a day.")
-    return "\n".join(lines)
+    label = {name: label for name, label, *_ in PERIODS}[top].replace("-", " to ")
+    first = [heading, f"<b>Logged:</b> {days_logged} of 7 days", f"<b>Average:</b> {round(total / days_logged):,} kcal a day"]
+    first.append(f"<b>Ate the most:</b> {top} ({label})")
+    sections = [first]
+    foods = top_sources(entries)
+    if foods:
+        sections.append(["<b>Top sources</b>"] + [f"{i}. {html.escape(name)}" for i, (name, _) in enumerate(foods, 1)])
+    return "\n\n".join("\n".join(lines) for lines in sections)
 
 
 async def build(session: AsyncSession, user: FoodUser, now: datetime, scheduled: bool) -> tuple[str, bytes, str]:
@@ -131,9 +126,12 @@ async def build(session: AsyncSession, user: FoodUser, now: datetime, scheduled:
     zone = ZoneInfo(settings.timezone)
     today = food_entry_repo.local_tracking_date(now.astimezone(zone), zone, settings.day_boundary_hour)
     last_day = today - timedelta(days=1) if scheduled else today
+    for _ in range(5):  # name meals logged before short names existed; no-op without a key
+        if await meal_names.fill_missing(session, user.id) < meal_names.BATCH:
+            break
     summary = await summary_text(session, user, settings, last_day - timedelta(days=6), last_day)
     filename, data = await build_csv(session, user, settings, today)
-    caption = f"{'Weekly backup' if scheduled else 'Backup'}: all your meals so far.\n{summary}"
+    caption = f"{summary}\n\n<i>The file has all your meals so far.</i>"
     return filename, data, caption[:1024]  # Telegram caption limit
 
 
@@ -166,7 +164,7 @@ async def run_once(frontend, now: datetime | None = None) -> int:
                 continue
             filename, data, caption = await build(session, user, now, scheduled=True)
             try:
-                await frontend.send_document(route.conversation_id, filename, data, caption, silent=True)
+                await frontend.send_document(route.conversation_id, filename, data, caption, silent=True, html=True)
             except Exception:  # not committed, so the claim is retried next tick
                 logger.warning("Weekly backup send failed; will retry", exc_info=True)
                 await session.rollback()

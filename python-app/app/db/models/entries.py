@@ -37,6 +37,7 @@ class FoodEntry(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("food_users.id", ondelete="CASCADE"))
     original_message: Mapped[str] = mapped_column(Text)
+    short_name: Mapped[str | None] = mapped_column(String(60), nullable=True)
     eaten_at: Mapped[datetime] = mapped_column()
     calories: Mapped[int | None] = mapped_column(Integer, nullable=True)
     nutrition_source: Mapped[str] = mapped_column(String(MAX_PROVIDER_CHARS), default="manual")
