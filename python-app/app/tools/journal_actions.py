@@ -1,7 +1,7 @@
 """Journal mutation tools: apply_journal_actions (CREATE/EDIT/MOVE/DELETE) and undo_last_change."""
 
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -48,6 +48,8 @@ from app.tools.shared import (
 )
 
 logger = logging.getLogger(__name__)
+# Meals listed per search. A busy day has 10-15; above this the result says some are not shown.
+MAX_LISTED_ENTRIES = 50
 
 
 async def _settings_for(executor, session, context):
@@ -345,7 +347,10 @@ async def apply_journal_actions(executor, session, context, args, todos) -> Agen
 
     data: dict[str, Any] = {"results": results, "successful": changed, "failed": len(results) - changed, "undoAvailable": changed > 0}
     if changed > 0:
-        data["today"] = await _today_totals(executor, session, context)
+        # The total for the day that changed (e.g. food added to yesterday), else today.
+        changed_days = {r.get("date") for r in results if r.get("ok") and isinstance(r.get("date"), str)}
+        day = date.fromisoformat(changed_days.pop()) if len(changed_days) == 1 else None
+        data["today"] = await _today_totals(executor, session, context, day)
     return AgentToolResult.success(data)
 
 
@@ -471,18 +476,21 @@ async def _undo_last_change(executor, session, context, args, todos) -> AgentToo
 
 # --- read tools (search, get_entry, get_today_summary, get_weekly_summary) ---
 
-async def _today_totals(executor, session, context) -> dict[str, Any]:
-    """Today's calorie total, computed in code so the model never has to add up entries."""
+async def _today_totals(executor, session, context, day: date | None = None) -> dict[str, Any]:
+    """A day's calorie total (default: the day the message was sent), computed in
+    code from every entry so the model never has to add up entries."""
     from zoneinfo import ZoneInfo
 
-    rows = await executor._for_today(session, context)
-    total = sum(r.calories or 0 for r in rows)
     settings = await executor._settings_for(session, context)
     target = settings.calorie_target
     zone = ZoneInfo(settings.timezone)
     # "Today" is the day the message was sent. A message picked up late (the bot
     # was off) may belong to an earlier day, so say which day this is.
-    day = food_entry_repo.local_tracking_date(context.started_at.astimezone(zone), zone, settings.day_boundary_hour)
+    if day is None:
+        day = food_entry_repo.local_tracking_date(context.started_at.astimezone(zone), zone, settings.day_boundary_hour)
+    start, end = food_entry_repo.day_bounds(day, zone, settings.day_boundary_hour)
+    rows = await food_entry_repo.find_between(session, context.user, start, end)
+    total = sum(r.calories or 0 for r in rows)
     current = food_entry_repo.local_tracking_date(datetime.now(UTC).astimezone(zone), zone, settings.day_boundary_hour)
     totals: dict[str, Any] = {
         "date": day.isoformat(), "isToday": day == current,
@@ -559,10 +567,19 @@ async def search_entries(executor, session, context, args, todos) -> AgentToolRe
     today = food_entry_repo.local_tracking_date(context.started_at.astimezone(zone), zone, settings.day_boundary_hour)
 
     rows = await executor._search_entries_impl(session, context, q, date_arg, from_arg, to_arg, zone, today, settings.day_boundary_hour)
-    data: dict[str, Any] = {"entries": [_summary(r) for r in rows[:10]]}
-    if not (q or date_arg or from_arg or to_arg):
-        # A plain "what did I eat today" listing: give the day's total with it.
-        data["today"] = await _today_totals(executor, session, context)
+    data: dict[str, Any] = {"entries": [_summary(r) for r in rows[:MAX_LISTED_ENTRIES]]}
+    if len(rows) > MAX_LISTED_ENTRIES:
+        data["notShown"] = len(rows) - MAX_LISTED_ENTRIES
+        data["note"] = f"Only the first {MAX_LISTED_ENTRIES} of {len(rows)} entries are listed; tell the user some are not shown."
+    if not q:
+        # A meal listing: give each day's total, computed from every entry that day.
+        days = sorted({food_entry_repo.local_tracking_date(r.eaten_at.astimezone(zone), zone, settings.day_boundary_hour) for r in rows})
+        if not (date_arg or from_arg or to_arg):
+            data["today"] = await _today_totals(executor, session, context)
+        elif len(days) == 1:
+            data["today"] = await _today_totals(executor, session, context, days[0])
+        elif days:
+            data["dayTotals"] = [await _today_totals(executor, session, context, d) for d in days[:31]]
     return AgentToolResult.success(data)
 
 

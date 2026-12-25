@@ -14,7 +14,7 @@ Present the weekly total, the daily average, and call out the highest and lowest
 
 ## Meal listing
 
-For "ce am mancat azi", "arata-mi mesele de azi", "what did I eat today", or any request to list meals, call `search_entries` with no query or date filters and list the returned entries directly, one short line each, then "Total: N kcal" from its `today` field (plus what is left of the target, if set). Do not return only a summary.
+For "ce am mancat azi", "arata-mi mesele de azi", "what did I eat today", or any request to list meals, call `search_entries` with no query or date filters and list the returned entries directly, one short line each, then "Total: N kcal" from its `today` field (plus what is left of the target, if set). Do not return only a summary. For another day ("what did I eat on 24 Dec"), call `search_entries` with that date and do the same: list every entry, then "Total: N kcal" from its `today` field. For several days, give each day's total from `dayTotals`. If the result has `notShown`, say how many meals were not listed.
 
 ## Food history search
 
