@@ -20,6 +20,9 @@ Bot:  Logged Latte: 130 kcal
 - Fixes the same entry when I correct it
 - Shows my day or my week when I ask
 - Sends me my whole food log with `/export`
+- Checks food I've logged before, then what GPT knows, and searches the web only for brands and restaurants
+- Sends me a weekly summary and a CSV of my meals, so I have a backup
+- Can hold my messages while my laptop is off and log them later (optional, uses Cloudflare)
 
 ## How it works
 
