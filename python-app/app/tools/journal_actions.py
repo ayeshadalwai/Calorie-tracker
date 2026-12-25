@@ -213,6 +213,8 @@ async def _create_action(executor, session, context, args, change_set, now, time
         change_set.add_mutation("CREATE", None, after)
     if unverified_source:
         receipt["basis"] = "unverified source label ignored; calories supplied in the message"
+    elif source == "manual" and confidence == "estimate":
+        receipt["basis"] = "your own estimate"
     elif source == "manual":
         receipt["basis"] = "user-provided calories"
     if derivation is None and receipt.get("caloriesPer100g") is not None and quantity is not None and unit == "g":
@@ -575,6 +577,29 @@ async def get_entry(executor, session, context, args, todos) -> AgentToolResult:
     if entry is None:
         return AgentToolResult.failure("NOT_FOUND", "No matching journal entry exists.")
     return AgentToolResult.success({"entry": _summary(entry)})
+
+
+async def find_past_foods(executor, session, context, args, todos) -> AgentToolResult:
+    """Look up several foods in the caller's own history in one step, so a food
+    logged before is logged again with the same calories."""
+    names = args.get("names")
+    if not isinstance(names, list) or not names:
+        return AgentToolResult.failure("VALIDATION_ERROR", "names must be a list of foods.")
+    found = []
+    for raw in names[:10]:
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        name = " ".join(raw.split())[:MAX_TEXT_CHARS]
+        rows = await food_entry_repo.search_by_term(session, context.user, name)
+        recent = sorted(rows, key=lambda r: r.eaten_at, reverse=True)[:3]
+        found.append({
+            "name": name,
+            "matches": [
+                {"description": r.original_message, "calories": r.calories, "eatenAt": r.eaten_at.isoformat() if r.eaten_at else None}
+                for r in recent
+            ],
+        })
+    return AgentToolResult.success({"foods": found})
 
 
 async def search_food_history(executor, session, context, args, todos) -> AgentToolResult:

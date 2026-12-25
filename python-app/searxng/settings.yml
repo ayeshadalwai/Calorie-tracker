@@ -1,0 +1,11 @@
+# Free, self-hosted web search for the bot (SearXNG). It runs only inside
+# Docker's private network: no port is opened on the Mac.
+use_default_settings: true
+server:
+  limiter: false        # the bot is its only user
+  image_proxy: false
+search:
+  safe_search: 0
+  formats:
+    - html
+    - json              # the bot reads results as JSON

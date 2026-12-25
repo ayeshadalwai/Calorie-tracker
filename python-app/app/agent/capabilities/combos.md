@@ -8,7 +8,7 @@ Do not try to split the total across per-item entries and do not require grams f
 
 ## Ask once rule
 
-A multi-item order from a named restaurant or brand (e.g. "10 hot wings, medium fries and garlic sauce, all from KFC") is NOT a case for asking: search_web each item (brand plus item), then log one CREATE per item with its own looked-up calories, covering the full quantity stated. Never ask the user for a total they cannot know.
+A multi-item order from a named restaurant or brand (e.g. "10 hot wings, medium fries and garlic sauce, all from KFC") is NOT a case for asking: search_web each item (brand plus item; if search is unavailable, estimate each yourself), then log one CREATE per item in one apply_journal_actions call with its own looked-up calories, covering the full quantity stated. Never ask the user for a total they cannot know.
 
 Ask once only when an unbranded combo or mixed meal has no portion, no total calories, and nothing you can look up item by item. Then ask for a rough total or breakdown.
 

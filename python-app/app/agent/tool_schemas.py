@@ -39,6 +39,7 @@ TOOL_CATEGORIES: dict[str, list[str]] = {
         "get_weekly_summary",
         "search_entries",
         "search_food_history",
+        "find_past_foods",
         "get_entry",
         "apply_journal_actions",
         "undo_last_change",
@@ -192,6 +193,12 @@ def tool_definitions() -> list[dict[str, Any]]:
             "eat X?' or 'how many times have I had Y?'. Never use for a daily-total question.",
             _object({"query": _string(max_length=MAX_TEXT_CHARS)}, ["query"]),
         ),
+        _tool(
+            "find_past_foods",
+            "Before estimating, look up every food in the message in the caller's own past entries, all in one call. "
+            "Returns up to three recent matching entries per food with their calories.",
+            _object({"names": {"type": "array", "minItems": 1, "maxItems": 10, "items": _string(max_length=MAX_TEXT_CHARS)}}, ["names"]),
+        ),
         _tool("get_settings", "Read caller settings.", _object({})),
         _tool("resolve_nutrition", "Resolve declared or barcode nutrition.", resolver),
         _tool("lookup_food", "Look up declared or barcode nutrition.", resolver),
@@ -225,7 +232,7 @@ def tool_definitions() -> list[dict[str, Any]]:
         ),
         _tool(
             "estimate_food",
-            "Fallback only: create a server-owned AI estimate when no explicit calories, packaged result, or usable web search result is available. Call search_web first; use this only after it is unavailable or yields no usable nutrition. Do not ask the user for nutrition data. grams is the total for the full quantity eaten.",
+            "Optional: create a server-owned per-100 g estimate. Not required before logging: apply_journal_actions accepts your own calorie estimate directly. Do not ask the user for nutrition data. grams is the total for the full quantity eaten.",
             _object(
                 {
                     "name": _string(max_length=MAX_TEXT_CHARS),

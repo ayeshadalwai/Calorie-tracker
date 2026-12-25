@@ -28,6 +28,8 @@ REPORT_TYPE = "weekly_csv"  # report_deliveries.report_type is VARCHAR(16)
 SEND_WEEKDAY = 6  # Sunday
 SEND_TIME = time(10, 0)
 TICK_SECONDS = 60
+# Off until ayesha decides; old meals then show a cut-down description instead.
+NAME_OLD_MEALS_WITH_GPT = False
 _EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 
 # Local clock hours: [start, end). Night wraps past midnight.
@@ -126,9 +128,10 @@ async def build(session: AsyncSession, user: FoodUser, now: datetime, scheduled:
     zone = ZoneInfo(settings.timezone)
     today = food_entry_repo.local_tracking_date(now.astimezone(zone), zone, settings.day_boundary_hour)
     last_day = today - timedelta(days=1) if scheduled else today
-    for _ in range(5):  # name meals logged before short names existed; no-op without a key
-        if await meal_names.fill_missing(session, user.id) < meal_names.BATCH:
-            break
+    if NAME_OLD_MEALS_WITH_GPT:  # meals logged before short names existed
+        for _ in range(5):
+            if await meal_names.fill_missing(session, user.id) < meal_names.BATCH:
+                break
     summary = await summary_text(session, user, settings, last_day - timedelta(days=6), last_day)
     filename, data = await build_csv(session, user, settings, today)
     caption = f"{summary}\n\n<i>The file has all your meals so far.</i>"

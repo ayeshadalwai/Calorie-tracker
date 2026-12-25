@@ -13,6 +13,11 @@ from app.domain.agent_types import AgentContext, AgentExchange, AgentReply, Tool
 from app.integrations.http_response import request_bounded_json
 
 
+class AgentRetryLater(RuntimeError):
+    """GPT could not be reached and nothing was saved: the inbox keeps the
+    message and tries it again later instead of replying "cannot process"."""
+
+
 class AgentProviderUnavailableError(RuntimeError):
     pass
 
@@ -63,6 +68,14 @@ def _user_content(context: AgentContext) -> str:
 MAX_SAVED_FOODS_IN_PROMPT = 300
 
 
+FINAL_SAVE_NOTE = (
+    "You have run out of steps for this message. In this one call, CREATE every food the user mentioned in their "
+    "latest message that is not logged yet: use a quoteId from an estimate above when there is one, otherwise your "
+    "own calorie estimate with nutritionConfidence estimate. Use the date the user meant. Do not CREATE anything "
+    "already logged in this turn or earlier."
+)
+
+
 def saved_foods_message(saved_foods: list) -> str:
     """Render the user's saved foods (aliases) so the model can match them by meaning, not only exact name."""
     lines = []
@@ -91,7 +104,7 @@ class OpenAiJournalAgentModel:
 
     async def next(
         self, context: AgentContext, memory: list[ConversationMemory], exchanges: list[AgentExchange], feedback: list | None = None,
-        qa_notes: list[str] | None = None, saved_foods: list | None = None,
+        qa_notes: list[str] | None = None, saved_foods: list | None = None, final_save: bool = False,
     ) -> AgentReply | None:
         if not self._settings.openai_api_key:
             return AgentReply(None, [])
@@ -104,7 +117,7 @@ class OpenAiJournalAgentModel:
             messages.append({"role": "system", "content": saved_foods_message(saved_foods)})
         if qa_notes:
             notes = "\n\n".join(qa_notes)
-            messages.append({"role": "system", "content": f"An independent quality check rejected your draft reply. Fix the problem before replying: re-search or re-estimate, and EDIT or DELETE any entry you logged wrongly. Do not repeat the rejected answer.\n{notes}"})
+            messages.append({"role": "system", "content": f"An independent quality check rejected your draft reply. Fix the problem before replying: re-search or re-estimate, and EDIT or DELETE any entry you logged wrongly. Reply with the corrected reply only: do not include or repeat the rejected draft.\n{notes}"})
         for turn in memory:
             messages.append({"role": turn.role, "content": turn.content})
         messages.append({"role": "user", "content": _user_content(context)})
@@ -123,11 +136,17 @@ class OpenAiJournalAgentModel:
             )
             messages.append({"role": "tool", "tool_call_id": exchange.call.id, "content": self._result_json(exchange)})
 
+        tools = tool_definitions()
+        tool_choice: Any = "auto"
+        if final_save:
+            tools = [t for t in tools if t["function"]["name"] == "apply_journal_actions"]
+            tool_choice = {"type": "function", "function": {"name": "apply_journal_actions"}}
+            messages.append({"role": "system", "content": FINAL_SAVE_NOTE})
         body = {
             "model": self._settings.openai_model,
             "messages": messages,
-            "tools": tool_definitions(),
-            "tool_choice": "auto",
+            "tools": tools,
+            "tool_choice": tool_choice,
         }
         if self._settings.openai_reasoning_effort:
             body["reasoning_effort"] = self._settings.openai_reasoning_effort

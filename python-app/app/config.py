@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     # Sent as reasoning_effort on agent chat-completions calls when set. GPT-6 Luna
     # only allows function calling on chat completions with reasoning_effort "none".
     openai_reasoning_effort: str = Field(default="none", alias="OPENAI_REASONING_EFFORT")
-    agent_max_tool_calls: int = Field(default=10, alias="AGENT_MAX_TOOL_CALLS")
+    agent_max_tool_calls: int = Field(default=20, alias="AGENT_MAX_TOOL_CALLS")
     qa_gate_enabled: bool = Field(default=True, alias="QA_GATE_ENABLED")
     qa_model: str = Field(default="", alias="QA_MODEL")
     # Personal saved-foods CSV (name,kcal,serving) imported for bootstrap admins on startup. Keep it out of git.
@@ -110,8 +110,8 @@ class Settings(BaseSettings):
     def _clamp_agent_max_tool_calls(cls, value: int) -> int:
         # Java clamps to min(value, 10) with a <=0 -> 10 default. We clamp both ends for robustness.
         if value <= 0:
-            return 10
-        return max(1, min(10, value))
+            return 20
+        return max(1, min(30, value))
 
     @property
     def allowed_telegram_user_id_set(self) -> set[str]:

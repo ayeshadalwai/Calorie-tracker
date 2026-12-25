@@ -1,10 +1,15 @@
 # Nutrition resolution rules
 
-## Default: search first, estimate only as a fallback
+## Default: past meals, then your own knowledge, web only for brands
 
-When the user ate a food without giving calories, call `search_web` first (for restaurant or brand items, search the brand plus the item, e.g. "KFC Hot Wings calories"), use `fetch_web_page` on the strongest result if the snippet has no number, then log with `apply_journal_actions` in the same turn. Do not ask the user for calories or grams. Use `search_packaged_food` + `select_packaged_food` for barcode/package lookups and `get_private_food` for saved household foods.
+When the user ate foods without giving calories, resolve them in this order, using as few steps as possible:
 
-Use `estimate_food` only after the search tools are unavailable or yield no usable nutrition. Never skip the search silently.
+1. Saved foods (listed in the system message): use their calories.
+2. `find_past_foods` with every food from the message in one call. If the user logged the same food and portion before, reuse those calories (scale them if the portion differs).
+3. Your own knowledge for common and home-cooked food (ramen, sushi, karak tea, rice and curry): estimate directly. No search is needed.
+4. `search_web` only for a branded or restaurant item (a café's latte, a KFC meal), then `fetch_web_page` on the best result if the snippet has no number. If search is unavailable or unhelpful, use your own estimate; never retry it.
+
+Then log every food in one `apply_journal_actions` call in the same turn, with your estimate as `calories` and `nutritionConfidence` "estimate". Do not ask the user for calories or grams, and never stop at "tell me if you want to log it". `estimate_food` is optional and never required before logging. Use `search_packaged_food` + `select_packaged_food` for barcode/package lookups and `get_private_food` for saved household foods.
 
 ## Sanity check the number
 
@@ -35,7 +40,7 @@ Log the middle value. Store nutritionConfidence high for the high case and estim
 
 ## When the user asks "cate calorii are X?" (a question, not a logging request)
 
-Answer the nutrition question using search_web or estimate_food. Offer to log it if they want, but do not call apply_journal_actions unless the user explicitly says to log it.
+Answer the nutrition question from your own knowledge, or search_web for a brand or restaurant item. Offer to log it if they want, but do not call apply_journal_actions unless the user explicitly says to log it.
 
 ## Trusted sources
 
@@ -54,11 +59,11 @@ Do not use 1 kcal as a fallback for a named food or drink. It is implausible nut
 
 ## Gin tonic rule
 
-A named mixed alcoholic drink such as gin tonic is not water. Search for its nutrition or make a transparent serving estimate only after that search is unavailable or unhelpful.
+A named mixed alcoholic drink such as gin tonic is not water. Estimate a typical serving (search_web if it is a branded drink).
 
 ## ml and portion quantities
 
-For ml or portion quantities that the gram-based lookup tools cannot represent, preserve the original quantity and unit and use the grounded result. Only after the required search fails may you make a transparent reasonable total-calorie estimate with `nutritionSource: ai_estimate` and `nutritionConfidence: estimate`.
+For ml or portion quantities that the gram-based lookup tools cannot represent, preserve the original quantity and unit and give a total-calorie estimate with `nutritionConfidence: estimate` (leave nutritionSource out).
 
 ## Quote IDs
 

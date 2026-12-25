@@ -2,12 +2,13 @@ import asyncio
 import logging
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from time import perf_counter
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.agent.openai_model_client import AgentRetryLater
 from app.config import Settings, get_settings
 from app.db.base import session_scope
 from app.db.models.users import FoodUser
@@ -360,6 +361,8 @@ async def process_one(deps: InboxWorkerDeps | None = None) -> bool:
             async with session.begin_nested():
                 message = ingress.deserialize(row.payload)
                 await handle_message(session, message, settings, deps, row.received_at)
+        except AgentRetryLater:
+            await _retry_or_give_up(session, row, lease_token)
         except ingress.InboundPayloadError:
             logger.error("Invalid persisted messaging inbox payload row id=%s", row.id)
             terminal_failure = True
@@ -386,6 +389,23 @@ async def process_one(deps: InboxWorkerDeps | None = None) -> bool:
         # dependency.
         outbox.request_dispatch()
     return True
+
+
+# GPT unreachable (network down, laptop asleep): try again in 5, then 25 minutes.
+PROVIDER_RETRY_DELAYS = (timedelta(minutes=5), timedelta(minutes=25))
+NOT_LOGGED_REPLY = "I couldn't reach GPT, so this wasn't logged. Please send it again."
+
+
+async def _retry_or_give_up(session, row, lease_token) -> None:
+    """The turn was rolled back, so nothing from it is saved; retrying is safe."""
+    if row.attempts < len(PROVIDER_RETRY_DELAYS):
+        logger.warning("GPT unreachable; inbox row id=%s will retry (attempt %d)", row.id, row.attempts + 1)
+        row.retry_after(lease_token, PROVIDER_RETRY_DELAYS[row.attempts])
+        return
+    logger.error("GPT unreachable after %d attempts; inbox row id=%s not logged", row.attempts + 1, row.id)
+    message = ingress.deserialize(row.payload)
+    await outbox.reply(session, message.provider, message.conversation_id, NOT_LOGGED_REPLY)
+    row.complete(lease_token)
 
 
 async def run_forever(stop_event: asyncio.Event, deps: InboxWorkerDeps | None = None) -> None:

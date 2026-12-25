@@ -24,6 +24,7 @@ HANDLERS: dict[str, Handler] = {
     "get_weekly_summary": journal_actions.get_weekly_summary,
     "search_entries": journal_actions.search_entries,
     "search_food_history": journal_actions.search_food_history,
+    "find_past_foods": journal_actions.find_past_foods,
     "get_entry": journal_actions.get_entry,
     "apply_journal_actions": journal_actions.apply_journal_actions,
     "undo_last_change": journal_actions.undo_last_change,

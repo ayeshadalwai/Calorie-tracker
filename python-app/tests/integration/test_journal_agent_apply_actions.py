@@ -1015,14 +1015,16 @@ async def test_hits_the_max_tool_call_limit():
 
 
 @pytest.mark.asyncio
-async def test_model_failure_returns_graceful_unavailable_reply():
+async def test_model_failure_before_anything_is_saved_asks_for_a_retry():
+    from app.agent.openai_model_client import AgentRetryLater
+
     tools = JournalToolExecutor()
     agent = JournalAgent(FailingModel(), tools, max_tool_calls=10)
     async with session_scope() as session:
         user = await get_or_create_by_telegram_user_id(session, 555, "Tester", "Europe/Bucharest")
         await session.commit()
-        reply = await agent.run(session, AgentContext(user=user, chat_id="1", message="hi"))
-    assert "cannot process" in reply
+        with pytest.raises(AgentRetryLater):
+            await agent.run(session, AgentContext(user=user, chat_id="1", message="hi"))
 
 
 @pytest.mark.asyncio

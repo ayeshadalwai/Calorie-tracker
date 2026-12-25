@@ -82,13 +82,13 @@ services:
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
       OPENAI_REASONING_EFFORT: ${OPENAI_REASONING_EFFORT-none}
-      AGENT_MAX_TOOL_CALLS: ${AGENT_MAX_TOOL_CALLS:-10}
+      AGENT_MAX_TOOL_CALLS: ${AGENT_MAX_TOOL_CALLS:-20}
       QA_GATE_ENABLED: ${QA_GATE_ENABLED:-true}
       QA_MODEL: ${QA_MODEL:-gpt-6-luna}
       SAVED_FOODS_FILE: ${SAVED_FOODS_FILE:-/app/personal/my_foods.csv}
       OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-gpt-4o-mini-transcribe}
       OPEN_FOOD_FACTS_BASE_URL: ${OPEN_FOOD_FACTS_BASE_URL:-https://world.openfoodfacts.org/api/v2}
-      SEARXNG_BASE_URL: ${SEARXNG_BASE_URL:-}
+      SEARXNG_BASE_URL: ${SEARXNG_BASE_URL:-http://searxng:8080}
       BROWSERLESS_BASE_URL: ${BROWSERLESS_BASE_URL:-}
       BROWSERLESS_TOKEN: ${BROWSERLESS_TOKEN:-}
       BROWSERLESS_EGRESS_RESTRICTED: ${BROWSERLESS_EGRESS_RESTRICTED:-false}
@@ -105,6 +105,24 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      searxng:
+        condition: service_started
+  searxng:
+    # Free web search for brand and restaurant calories. Only the bot can reach
+    # it (no ports line), and it keeps no data.
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      # Signs SearXNG's own cookies. It is never reachable from outside Docker,
+      # so a fixed value is fine; set SEARXNG_SECRET in .env to change it.
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-calorie-tracker-local-search}
+    mem_limit: 256m
+    logging:
+      options:
+        max-size: "5m"
+        max-file: "2"
   mattermost-db:
     image: postgres:16-alpine
     restart: unless-stopped

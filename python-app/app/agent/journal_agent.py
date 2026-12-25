@@ -7,12 +7,14 @@ deterministic reply templates, no `if context.romanian` branches. The
 system prompt instructs the model on receipt format and language."""
 
 import logging
+import re
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.openai_model_client import (
     AgentProviderUnavailableError,
+    AgentRetryLater,
     OpenAiJournalAgentModel,
 )
 from app.agent.qa_gate import MAX_QA_RETRIES, PlausibilityJudge
@@ -28,6 +30,20 @@ from app.domain.agent_types import (
 from app.services.journal_tool_executor import JournalToolExecutor
 
 logger = logging.getLogger(__name__)
+
+_TOTAL_LINE = re.compile(r"^\s*(today|total)\b[^:]*:", re.IGNORECASE)
+
+
+def _drop_repeated_list(text: str | None) -> str | None:
+    """GPT sometimes writes the whole receipt twice in one answer. When the
+    "Today:"/"Total:" line appears more than once, keep only the first copy."""
+    if not text:
+        return text
+    lines = text.split("\n")
+    totals = [i for i, line in enumerate(lines) if _TOTAL_LINE.match(line)]
+    if len(totals) < 2:
+        return text
+    return "\n".join(lines[: totals[0] + 1]).rstrip()
 
 
 class JournalAgent:
@@ -72,7 +88,11 @@ class JournalAgent:
                 reply = await self._model.next(context, recent, exchanges, feedback, **extra)
             except AgentProviderUnavailableError:
                 logger.exception("Agent model call failed")
-                return self._complete(self._fallback_receipt(exchanges) or self._unavailable())
+                receipt = self._fallback_receipt(exchanges)
+                if receipt is None:
+                    # Nothing reached the journal; the inbox rolls this turn back and retries later.
+                    raise AgentRetryLater("Agent provider unavailable") from None
+                return self._complete(receipt)
 
             self._trace.model_reply(reply)
             if reply is None:
@@ -80,7 +100,7 @@ class JournalAgent:
             if not reply.tool_calls:
                 if not reply.text or not reply.text.strip():
                     return self._complete(self._fallback_receipt(exchanges) or self._unavailable())
-                text = self._safe_reply(reply.text)
+                text = self._safe_reply(_drop_repeated_list(reply.text))
                 if self._qa is not None and len(qa_notes) < MAX_QA_RETRIES:
                     verdict = await self._qa.review(context, exchanges, text)
                     if not verdict.plausible:
@@ -91,6 +111,8 @@ class JournalAgent:
 
             for call in reply.tool_calls:
                 if calls >= self._max_calls:
+                    logger.warning("Agent step limit (%d) reached; asking for one final save", self._max_calls)
+                    await self._final_save(session, context, recent, exchanges, feedback, saved_foods, todos)
                     return self._complete(self._fallback_receipt(exchanges) or self._limit())
                 calls += 1
 
@@ -105,6 +127,7 @@ class JournalAgent:
                 data: dict[str, Any] = {**raw.data, "todos": list(todos)}
                 result = AgentToolResult(raw.ok, raw.code, data, raw.user_hint)
                 exchanges.append(AgentExchange(call, result))
+                logger.info("Agent step %d: %s ok=%s code=%s", calls, call.name, raw.ok, raw.code)
                 self._trace.tool_result(call, result)
 
                 # v2.0: no deterministic reply rendering. The model writes the
@@ -114,6 +137,27 @@ class JournalAgent:
                 # retry (successful actions are already committed). For an
                 # all-failure batch, the model may retry with corrected args.
                 # The loop continues to the next model turn in all cases.
+
+    async def _final_save(self, session, context, recent, exchanges, feedback, saved_foods, todos) -> None:
+        """Out of steps: one last model turn that can only save, so foods the
+        user mentioned are logged instead of left as "tell me if you want to log it"."""
+        extra: dict[str, Any] = {"final_save": True}
+        if saved_foods:
+            extra["saved_foods"] = saved_foods
+        try:
+            reply = await self._model.next(context, recent, exchanges, feedback, **extra)
+        except Exception:  # the receipt still reports whatever was already saved
+            logger.exception("Final save turn failed")
+            return
+        for call in (reply.tool_calls if reply else [])[:1]:
+            if call.name != "apply_journal_actions":
+                continue
+            try:
+                raw = await self._tools.execute(session, context, call, todos)
+            except AgentToolFailure as failure:
+                raw = failure.result
+            exchanges.append(AgentExchange(call, raw))
+            logger.info("Agent final save: ok=%s code=%s", raw.ok, raw.code)
 
     async def run_undo(self, session: AsyncSession, context: AgentContext) -> str:
         """Deterministic entry point for the /undo slash command. Invokes the
@@ -201,6 +245,10 @@ class JournalAgent:
                     lines.append("Send Undo within 10 minutes to reverse the successful changes.")
                 else:
                     lines.append("Send Undo within 10 minutes to reverse only the latest successful change batch.")
+            today = batches[-1].data.get("today")
+            if isinstance(today, dict) and isinstance(today.get("calories"), int):
+                label = "Today" if today.get("isToday", True) else str(today.get("date", "That day"))
+                lines.append(f"{label}: {today['calories']} kcal")
             if lines:
                 receipts.append("\n".join(lines))
 

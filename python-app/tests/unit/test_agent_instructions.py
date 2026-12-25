@@ -17,9 +17,10 @@ def test_core_prompt_is_small_and_contains_capability_index():
 
     assert "a user-owned private-food result, and a photo's Label line" in prompt
     assert "as trusted nutrition" in prompt
-    assert "always try to ground the value with search_web" in prompt
-    assert "search_web checks a fresh cache first" in prompt
-    assert "Only use estimate_food after search_web/fetch_web_page are unavailable or yield no usable nutrition" in prompt
+    # ayesha's order (Dec 2026): saved foods, past meals, own knowledge, web only for brands.
+    assert "find_past_foods with all the foods in one call" in prompt
+    assert "search_web only for brand or restaurant items" in prompt
+    assert "estimate yourself rather than retrying" in prompt
     assert "Do not use 1 kcal as a fallback" in prompt
     assert "gin tonic is not water" in prompt
     assert '"do 150 kcal" means EDIT it with calories 150' in prompt
@@ -241,7 +242,7 @@ def test_photo_label_line_is_trusted_like_an_explicit_value():
     assert "without asking the user to retype a number already printed and captured in Label" in prompt
 
 
-def test_no_prompt_surface_tells_model_to_estimate_before_searching():
+def test_prompt_surfaces_use_past_meals_then_own_knowledge_then_web():
     from app.agent.capabilities import registry
 
     prompt = instructions(romanian=False)
@@ -249,8 +250,8 @@ def test_no_prompt_surface_tells_model_to_estimate_before_searching():
     estimate = next(t for t in tool_definitions() if t["function"]["name"] == "estimate_food")["function"]["description"]
 
     assert "Estimate a typical portion with estimate_food" not in prompt
-    assert "estimate_food is only the fallback" in prompt
-    assert "Default: estimate_food" not in nutrition
-    assert "call `search_web` first" in nutrition
-    assert "Use this immediately" not in estimate
-    assert "Call search_web first" in estimate
+    assert "one apply_journal_actions call" in prompt
+    assert "`find_past_foods` with every food" in nutrition
+    assert "never retry it" in nutrition
+    assert "never stop at \"tell me if you want to log it\"" in nutrition
+    assert "Not required before logging" in estimate

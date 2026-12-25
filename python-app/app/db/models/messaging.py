@@ -100,6 +100,15 @@ class MessagingInboxMessage(Base):
         self.lease_token = None
         self.lease_expires_at = None
 
+    def retry_after(self, token: uuid.UUID, delay: timedelta) -> None:
+        """Retry later with a fixed delay (used when GPT is unreachable)."""
+        if token != self.lease_token:
+            return
+        self.attempts += 1
+        self.status = "PENDING"
+        self.next_attempt_at = _utcnow() + delay
+        self.lease_token = None
+
     def retry(self, token: uuid.UUID) -> None:
         if token != self.lease_token:
             return
